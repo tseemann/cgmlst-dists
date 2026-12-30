@@ -8,7 +8,7 @@
 #include <sys/types.h>
 #include <omp.h>
 
-#define VERSION "0.6.1"
+#define VERSION "0.7.0"
 #define EXENAME "cgmlst-dists"
 #define GITHUB_URL "https://github.com/tseemann/cgmlst-dists"
 //#define DEBUG
