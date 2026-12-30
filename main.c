@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <getopt.h>
 #include <ctype.h>
+#include <stdint.h>
 #include <sys/types.h>
 #include <omp.h>
 
@@ -33,6 +34,7 @@ void show_help(int retcode)
       "  -j N\tUse this many CPU threads [1]\n"
       "  -c\tUse comma instead of tab in output\n"
       "  -p\tOutput PHYLIP distance matrix\n"
+      "  -H\tHashed allele profiles (e.g. chewBBACA --hash-profiles)\n"
       "  -m N\tOutput: 1=lower-tri 2=upper-tri 3=full [3]\n"
       "  -x N\tStop calculating beyond this distance [999]\n"
 //      "  -t N\tNumber of threads to use [1]\n"
@@ -53,6 +55,44 @@ int distance(const int* restrict a, const int* restrict b, size_t len, int maxdi
     }
   }
   return diff;
+}
+
+//------------------------------------------------------------------------
+int distance_u64(const uint64_t* restrict a, const uint64_t* restrict b, size_t len, int maxdiff)
+{
+  int diff=0;
+  for (size_t i=0; i < len; i++) {
+    if (a[i] != b[i] && a[i] != IGNORE_ALLELE && b[i] != IGNORE_ALLELE) {
+      diff++;
+      if (diff >= maxdiff) return maxdiff;
+    }
+  }
+  return diff;
+}
+
+//------------------------------------------------------------------------
+// Convert a hex allele hash (e.g. CRC32/MD5/SHA1/SHA256) to a non-zero uint64_t.
+// Missing/non-hex tokens (LNF, ASM, NIPH, PLOT3, NA, -, 0, etc.) return IGNORE_ALLELE.
+static uint64_t parse_hash(const char* s)
+{
+  if (strncmp(s, "INF-", 4) == 0) {
+    s += 4;
+  }
+  if (*s == '\0') return IGNORE_ALLELE;
+
+  int all_zero = 1;
+  uint64_t h = 14695981039346656037ULL; // FNV-1a 64-bit offset basis
+  for (const unsigned char* p = (const unsigned char*)s; *p; p++) {
+    if (!isxdigit(*p)) {
+      return IGNORE_ALLELE;
+    }
+    unsigned char c = (unsigned char)tolower(*p);
+    if (c != '0') all_zero = 0;
+    h ^= c;
+    h *= 1099511628211ULL; // FNV-1a 64-bit prime
+  }
+  if (all_zero) return IGNORE_ALLELE;
+  return h == IGNORE_ALLELE ? 1 : h;
 }
 
 //------------------------------------------------------------------------
@@ -128,14 +168,15 @@ void cleanup_line(char* str)
 int main(int argc, char* argv[])
 {
   // parse command line parameters
-  int opt, quiet = 0, csv = 0, phylip = 0, threads = 1, mode = 3, maxdiff = 999;
+  int opt, quiet = 0, csv = 0, phylip = 0, hashed = 0, threads = 1, mode = 3, maxdiff = 999;
   int cpus = 1;
-  while ((opt = getopt(argc, argv, "hqcpvm:t:x:j:")) != -1) {
+  while ((opt = getopt(argc, argv, "hqcHpvm:t:x:j:")) != -1) {
     switch (opt) {
       case 'h': show_help(EXIT_SUCCESS); break;
       case 'q': quiet = 1; break;
       case 'c': csv = 1; break;
       case 'p': phylip = 1; break;
+      case 'H': hashed = 1; break;
       case 't': threads = atoi(optarg); break;
       case 'm': mode = atoi(optarg); break;
       case 'x': maxdiff = atoi(optarg); break;
@@ -176,7 +217,8 @@ int main(int argc, char* argv[])
   size_t buf_cap = 0;
 
   char** id  = (char**) calloc_safe( MAX_ASM, sizeof(char*) );
-  int** call = (int**) calloc_safe( MAX_ASM, sizeof(int*) );
+  int** call = hashed ? NULL : (int**) calloc_safe( MAX_ASM, sizeof(int*) );
+  uint64_t** hcall = hashed ? (uint64_t**) calloc_safe( MAX_ASM, sizeof(uint64_t*) ) : NULL;
 
   int row = -1;
   int ncol = 0;
@@ -191,8 +233,8 @@ int main(int argc, char* argv[])
     while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
     if (*p == '\0') continue;
 
-    // cleanup non-numerics in NON-HEADER lines
-    if (row >= 0) cleanup_line(buf);
+    // cleanup non-numerics in NON-HEADER lines (integer mode only)
+    if (!hashed && row >= 0) cleanup_line(buf);
 
     // scan for tab separated values
     char* save;
@@ -213,15 +255,23 @@ int main(int argc, char* argv[])
             exit(EXIT_FAILURE);
           }
           id[row] = strdup(s);
-          call[row] = (int*) calloc_safe(ncol, sizeof(int));
+          if (hashed) {
+            hcall[row] = (uint64_t*) calloc_safe(ncol, sizeof(uint64_t));
+          } else {
+            call[row] = (int*) calloc_safe(ncol, sizeof(int));
+          }
         }
         else {
           if (col >= ncol) {
             fprintf(stderr, "\nERROR: line %d had too many cols, expected %d\n", lineno, ncol+1);
             exit(EXIT_FAILURE);
           }
-          // INF-xxxx are returned as -ve numbers
-          call[row][col] = abs( atoi(s) );
+          if (hashed) {
+            hcall[row][col] = parse_hash(s);
+          } else {
+            // INF-xxxx are returned as -ve numbers
+            call[row][col] = abs( atoi(s) );
+          }
         }
       }
       else {
@@ -284,7 +334,9 @@ int main(int argc, char* argv[])
 
     #pragma omp parallel for schedule(static, 1)
     for (int i=start; i < end; i++) {
-      dist[i] = (i == j) ? 0 : distance(call[j], call[i], ncol, maxdiff);
+      dist[i] = (i == j) ? 0
+        : (hashed ? distance_u64(hcall[j], hcall[i], ncol, maxdiff)
+                  : distance(call[j], call[i], ncol, maxdiff));
     }
 
     if (end > start) done_pairs += (size_t)(end - start);
@@ -314,10 +366,12 @@ int main(int argc, char* argv[])
   // free RAM
   for (int i=0; i < nrow; i++) {
     free( id[i] );
-    free( call[i] );
+    if (hashed) free( hcall[i] );
+    else        free( call[i] );
   }
   free(id);
   free(call);
+  free(hcall);
   free(dist);
   free(buf);
 

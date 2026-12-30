@@ -76,6 +76,7 @@ OPTIONS
   -j N	Use this many CPU threads [1]
   -c	Use comma instead of tab in output
   -p	Output PHYLIP distance matrix
+  -H	Hashed allele profiles (e.g. chewBBACA --hash-profiles)
   -m N	Output: 1=lower-tri 2=upper-tri 3=full [3]
   -x N	Stop calculating beyond this distance [999]
 URL
@@ -108,6 +109,13 @@ Use a comma instead of a tab in the output table.
 Output a relaxed PHYLIP distance matrix (compatible with `neighbor`,
 `fastme`, `rapidnj`, etc.). Can be combined with `-m 1` (lower triangle)
 or `-m 2` (upper triangle), omitting the diagonal as required by PHYLIP.
+
+### `cgmlst-dists -H` (hashed allele profiles)
+
+Read hexadecimal allele hashes (e.g. from chewBBACA v3 `--hash-profiles`
+using CRC32, MD5, SHA-1, SHA-256, etc.) instead of integer allele numbers.
+Non-hex missing codes (`LNF`, `NIPH`, `ASM`, `ALM`, `PLOT3`, `PLOT5`, `NA`,
+`-`, `0`, etc.) are ignored.
 
 ### `cgmlst-dists -m N` (output matrix format)
 

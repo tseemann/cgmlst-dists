@@ -182,3 +182,29 @@ EOF
   run -0 $exe -m 1 100.tab
   [[ "${#lines[@]}" -eq 101 ]]
 }
+
+@test "Hashed profiles (-H) with SHA-1 hashes and missing codes" {
+  cat > "$BATS_TEST_TMPDIR/hashed.tab" <<'EOF'
+FILE	L1	L2	L3	L4	L5	L6
+S1	a94a8fe5ccb19ba61c4c0873d391e987982fbbd3	00000000000000000000000000000001	deadbeef	ASM	ALM	EXC
+S2	A94A8FE5CCB19BA61C4C0873D391E987982FBBD3	00000000000000000000000000000002	INF-deadbeef	-	NA	0
+S3	a94a8fe5ccb19ba61c4c0873d391e987982fbbd3	00000000000000000000000000000001	cafebabe	LNF	NIPH	PLOT3
+EOF
+  run -0 $exe -H "$BATS_TEST_TMPDIR/hashed.tab"
+  # S1 vs S2: L1 same (case-insensitive), L2 diff (tail bit), L3 same (INF- prefix), L4-L6 ignored => 1
+  # S1 vs S3: L1 same, L2 same, L3 diff, L4-L6 ignored => 1
+  # S2 vs S3: L1 same, L2 diff, L3 diff, L4-L6 ignored => 2
+  expected=$(printf "cgmlst-dists\tS1\tS2\tS3\nS1\t0\t1\t1\nS2\t1\t0\t2\nS3\t1\t2\t0")
+  [[ "$output" == "$expected" ]]
+}
+
+@test "Hashed profiles (-H) combined with -p and -x" {
+  cat > "$BATS_TEST_TMPDIR/hashed2.tab" <<'EOF'
+FILE	L1	L2	L3
+S1	1111aaaa	2222bbbb	3333cccc
+S2	1111bbbb	2222cccc	3333dddd
+EOF
+  run -0 $exe -H -p -x 2 "$BATS_TEST_TMPDIR/hashed2.tab"
+  expected=$(printf "    2\nS1         0 2\nS2         2 0")
+  [[ "$output" == "$expected" ]]
+}
