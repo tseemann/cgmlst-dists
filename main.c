@@ -15,9 +15,7 @@
 //#define DEBUG
 
 const int MAX_ASM  = 1E5;
-const char* DELIMS = "\n\r\t";
 const int IGNORE_ALLELE = 0;
-const char REPLACE_CHAR = ' ';
 
 //------------------------------------------------------------------------
 void show_help(int retcode)
@@ -153,56 +151,23 @@ void* calloc_safe(size_t nmemb, size_t size)
 }
 
 //------------------------------------------------------------------------
-
-int str_replace(char* str, char* old, char* new)
+// Parse positive integer allele call in a single pass.
+// Handles optional "INF-" or "-" prefix; non-numeric chewBBACA codes
+// (LNF, NIPH, ASM, ALM, PLOT3, PLOT5, EXC, NA, -, etc.) return IGNORE_ALLELE.
+static inline int parse_allele(const char* s)
 {
-  size_t sl = strlen(str)+1;
-  size_t ol = strlen(old)+1;
-  size_t nl = strlen(new)+1;
-  if (ol < 1 || nl < 1 || ol != nl || sl < ol) {
-    fprintf(stderr, "ERROR: str_replace(%lu,%lu,%lu)\n", sl, ol, nl);
-    exit(EXIT_FAILURE);
+  if (s[0] == 'I' && s[1] == 'N' && s[2] == 'F' && s[3] == '-') {
+    s += 4;
+  } else if (*s == '-') {
+    s++;
   }
-
-  // char *strstr(const char *haystack, const char *needle);
-  char* p = NULL;
-  while ( (p = strstr(str, old)) != NULL ) {
-    memcpy(p, new, ol-1); // why doesn't just "ol" work?
+  if (*s < '0' || *s > '9') return IGNORE_ALLELE;
+  int val = 0;
+  while (*s >= '0' && *s <= '9') {
+    val = val * 10 + (*s - '0');
+    s++;
   }
-  return sl;
-}
-
-
-//------------------------------------------------------------------------
-
-void cleanup_line(char* str)
-{
-  char* s = str;
-#ifdef DEBUG
-  fprintf(stderr, "BEFORE: %s", str);
-#endif
-  // skip over first column (ID)
-  while (*s != 0 && *s != '\t') s++;
-
-  // chewBBACA codes
-  // LNF NIPH INF-nnn PLOT3 PLOT5 ASM
-  // these two are special as they end in numbers
-  // and don't want to confuse with INF-xxx
-  str_replace(s, "PLOT3", "    0");
-  str_replace(s, "PLOT5", "    0");
-
-  // replace alpha with space so atoi() works
-  // NOTE: inferred/assigned alleles like
-  // "INF-1" or "INF-431" become -ve integers
-  // -1 and -431 respectively
-  while (*s++) {
-    if (isalpha(*s)) {
-      *s = REPLACE_CHAR;
-    }
-  }
-#ifdef DEBUG
-  fprintf(stderr, "AFTER : %s", str);
-#endif
+  return (*s == '\0') ? val : IGNORE_ALLELE;
 }
 
 //------------------------------------------------------------------------
@@ -252,6 +217,7 @@ int main(int argc, char* argv[])
     fprintf(stderr, "ERROR: can not open file '%s'\n", infile);
     exit(EXIT_FAILURE);
   }
+  setvbuf(in, NULL, _IOFBF, 1 << 20);
 
   // allocate RAM
   char* buf = NULL;
@@ -264,24 +230,30 @@ int main(int argc, char* argv[])
   int row = -1;
   int ncol = 0;
   int lineno = 0;
+  ssize_t line_len;
    
-  while (getline(&buf, &buf_cap, in) != -1)
+  while ((line_len = getline(&buf, &buf_cap, in)) != -1)
   {
     lineno++;
 
+    // strip trailing CR/LF
+    while (line_len > 0 && (buf[line_len - 1] == '\n' || buf[line_len - 1] == '\r')) {
+      buf[--line_len] = '\0';
+    }
+
     // skip blank or whitespace-only lines
     const char* p = buf;
-    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    while (*p == ' ' || *p == '\t') p++;
     if (*p == '\0') continue;
 
-    // cleanup non-numerics in NON-HEADER lines (integer mode only)
-    if (!hashed && row >= 0) cleanup_line(buf);
-
-    // scan for tab separated values
-    char* save;
-    char* s = strtok_r(buf, DELIMS, &save);
+    // scan tab-separated fields in a single pass
+    char* cur = buf;
     int col = -1;
-    while (s) {
+    while (cur != NULL) {
+      char* tab = strchr(cur, '\t');
+      if (tab) *tab = '\0';
+      char* s = cur;
+      cur = tab ? tab + 1 : NULL;
 #ifdef DEBUG
       fprintf(stderr, "DEBUG: row=%d col=%d/%d s='%s'\n", row, col, ncol, s);
 #endif
@@ -291,7 +263,7 @@ int main(int argc, char* argv[])
             fprintf(stderr, "\nERROR: too many rows, can only handle %d\n", MAX_ASM);
             exit(EXIT_FAILURE);
           }
-          if (strlen(s)==0) {
+          if (*s == '\0') {
             fprintf(stderr, "\nERROR: line %d has an empty ID in first column\n", lineno);
             exit(EXIT_FAILURE);
           }
@@ -310,8 +282,7 @@ int main(int argc, char* argv[])
           if (hashed) {
             hcall[row][col] = parse_hash(s);
           } else {
-            // INF-xxxx are returned as -ve numbers
-            call[row][col] = abs( atoi(s) );
+            call[row][col] = parse_allele(s);
           }
         }
       }
@@ -319,7 +290,6 @@ int main(int argc, char* argv[])
         // just parsing columns on first row
       }
       col++;
-      s = strtok_r(NULL, DELIMS, &save);
     }
     row++;
     //if (!quiet) fprintf(stderr, "row %d has %d cols\n", row, col) ;
