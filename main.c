@@ -117,6 +117,26 @@ static uint64_t parse_hash(const char* s)
 }
 
 //------------------------------------------------------------------------
+static inline char* append_int(char* p, int val)
+{
+  unsigned int u;
+  if (val < 0) {
+    *p++ = '-';
+    u = (unsigned int)(-(val + 1)) + 1U;
+  } else {
+    u = (unsigned int)val;
+  }
+  char tmp[16];
+  int n = 0;
+  do {
+    tmp[n++] = (char)('0' + (u % 10));
+    u /= 10;
+  } while (u);
+  while (n--) *p++ = tmp[n];
+  return p;
+}
+
+//------------------------------------------------------------------------
 void* calloc_safe(size_t nmemb, size_t size) 
 {
   if (size && nmemb > ((size_t)-1) / size) {
@@ -319,6 +339,9 @@ int main(int argc, char* argv[])
 
   if (!quiet) fprintf(stderr, "Writing distance matrix to stdout...\n");
 
+  // use a larger stdout buffer for big matrices
+  setvbuf(stdout, NULL, _IOFBF, 1 << 20);
+
   // separator choice
  
   // Print header row
@@ -346,10 +369,18 @@ int main(int argc, char* argv[])
   }
   size_t done_pairs = 0;
 
+  size_t max_id_len = 10;
+  for (int j=0; j < nrow; j++) {
+    size_t l = strlen(id[j]);
+    if (l > max_id_len) max_id_len = l;
+  }
+
   if (nrow > 0) {
+    size_t outbuf_cap = max_id_len + (size_t)nrow * 12 + 32;
     #pragma omp parallel
     {
       int* dist = (int*) calloc_safe(nrow, sizeof(int));
+      char* outbuf = (char*) calloc_safe(outbuf_cap, sizeof(char));
 
       #pragma omp for ordered schedule(dynamic)
       for (int j=0; j < nrow; j++) {
@@ -362,32 +393,39 @@ int main(int argc, char* argv[])
                       : distance(call[j], call[i], ncol, maxdiff));
         }
 
+        // format entire row in parallel before entering ordered section
+        char* op = outbuf;
+        size_t idlen = strlen(id[j]);
+        memcpy(op, id[j], idlen);
+        op += idlen;
+        if (phylip) {
+          if (end > start) {
+            while (idlen < 10) { *op++ = ' '; idlen++; }
+            for (int i=start; i < end; i++) {
+              *op++ = ' ';
+              op = append_int(op, dist[i]);
+            }
+          }
+        } else {
+          for (int i=start; i < end; i++) {
+            *op++ = sep;
+            op = append_int(op, dist[i]);
+          }
+        }
+        *op++ = '\n';
+        size_t outlen = (size_t)(op - outbuf);
+
         #pragma omp ordered
         {
           if (end > start) done_pairs += (size_t)(end - start);
           if (!quiet && total_pairs > 0) {
             fprintf(stderr, "\rCalculating distances: %.2f%%", done_pairs * 100.0 / total_pairs);
           }
-
-          if (phylip) {
-            if (end > start) {
-              printf("%-10s", id[j]);
-              for (int i=start; i < end; i++) {
-                printf(" %d", dist[i]);
-              }
-            } else {
-              printf("%s", id[j]);
-            }
-          } else {
-            printf("%s", id[j]);
-            for (int i=start; i < end; i++) {
-              printf("%c%d", sep, dist[i]);
-            }
-          }
-          printf("\n");
+          fwrite(outbuf, 1, outlen, stdout);
         }
       }
 
+      free(outbuf);
       free(dist);
     }
   }
