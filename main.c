@@ -332,7 +332,7 @@ int main(int argc, char* argv[])
     int start = (mode & 1) ?    0 : (phylip ? j+1 : j)  ;  // upper?
     int end   = (mode & 2) ? nrow : (phylip ? j   : j+1);  // lower?
 
-    #pragma omp parallel for schedule(static, 1)
+    #pragma omp parallel for schedule(dynamic, 16)
     for (int i=start; i < end; i++) {
       dist[i] = (i == j) ? 0
         : (hashed ? distance_u64(hcall[j], hcall[i], ncol, maxdiff)
