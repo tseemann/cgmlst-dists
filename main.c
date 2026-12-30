@@ -44,30 +44,51 @@ void show_help(int retcode)
 }
 
 //------------------------------------------------------------------------
-// use abs, since clean up results in stripping the INF from INF-int resulting in a negative
 int distance(const int* restrict a, const int* restrict b, size_t len, int maxdiff)
 {
-  int diff=0;
-  for (size_t i=0; i < len; i++) {
-    if (abs(a[i]) != abs(b[i]) && a[i] != IGNORE_ALLELE && b[i] != IGNORE_ALLELE) {
-      diff++;
-      if (diff >= maxdiff) return maxdiff;
+  int diff = 0;
+  size_t i = 0;
+  const size_t block = 64;
+  for (; i + block <= len; i += block) {
+    int bdiff = 0;
+    for (size_t k = 0; k < block; k++) {
+      int ai = a[i + k];
+      int bi = b[i + k];
+      bdiff += (ai != bi) & (ai != IGNORE_ALLELE) & (bi != IGNORE_ALLELE);
     }
+    diff += bdiff;
+    if (diff >= maxdiff) return maxdiff;
   }
-  return diff;
+  for (; i < len; i++) {
+    int ai = a[i];
+    int bi = b[i];
+    diff += (ai != bi) & (ai != IGNORE_ALLELE) & (bi != IGNORE_ALLELE);
+  }
+  return diff >= maxdiff ? maxdiff : diff;
 }
 
 //------------------------------------------------------------------------
 int distance_u64(const uint64_t* restrict a, const uint64_t* restrict b, size_t len, int maxdiff)
 {
-  int diff=0;
-  for (size_t i=0; i < len; i++) {
-    if (a[i] != b[i] && a[i] != IGNORE_ALLELE && b[i] != IGNORE_ALLELE) {
-      diff++;
-      if (diff >= maxdiff) return maxdiff;
+  int diff = 0;
+  size_t i = 0;
+  const size_t block = 64;
+  for (; i + block <= len; i += block) {
+    int bdiff = 0;
+    for (size_t k = 0; k < block; k++) {
+      uint64_t ai = a[i + k];
+      uint64_t bi = b[i + k];
+      bdiff += (ai != bi) & (ai != IGNORE_ALLELE) & (bi != IGNORE_ALLELE);
     }
+    diff += bdiff;
+    if (diff >= maxdiff) return maxdiff;
   }
-  return diff;
+  for (; i < len; i++) {
+    uint64_t ai = a[i];
+    uint64_t bi = b[i];
+    diff += (ai != bi) & (ai != IGNORE_ALLELE) & (bi != IGNORE_ALLELE);
+  }
+  return diff >= maxdiff ? maxdiff : diff;
 }
 
 //------------------------------------------------------------------------
