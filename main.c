@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <string.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -12,7 +13,6 @@
 #define GITHUB_URL "https://github.com/tseemann/cgmlst-dists"
 //#define DEBUG
 
-const int MAX_LINE = 1E5;
 const int MAX_ASM  = 1E5;
 const char* DELIMS = "\n\r\t";
 const int IGNORE_ALLELE = 0;
@@ -170,7 +170,8 @@ int main(int argc, char* argv[])
   }
 
   // allocate RAM
-  char* buf = (char*) calloc_safe( MAX_LINE, sizeof(char) );
+  char* buf = NULL;
+  size_t buf_cap = 0;
 
   char** id  = (char**) calloc_safe( MAX_ASM, sizeof(char*) );
   int** call = (int**) calloc_safe( MAX_ASM, sizeof(int*) );
@@ -179,7 +180,7 @@ int main(int argc, char* argv[])
   int ncol = 0;
   int lineno = 0;
    
-  while (fgets(buf, MAX_LINE, in))
+  while (getline(&buf, &buf_cap, in) != -1)
   {
     lineno++;
 
