@@ -317,9 +317,6 @@ int main(int argc, char* argv[])
   // what we collected
   if (!quiet) fprintf(stderr, "\rLoaded %d samples x %d allele calls\n", nrow, ncol);
 
-  // build one output row at a time instead of storing the full square matrix
-  int* dist = nrow > 0 ? calloc_safe(nrow, sizeof(int)) : NULL;
-
   if (!quiet) fprintf(stderr, "Writing distance matrix to stdout...\n");
 
   // separator choice
@@ -349,38 +346,50 @@ int main(int argc, char* argv[])
   }
   size_t done_pairs = 0;
 
-  for (int j=0; j < nrow; j++) {
-    int start = (mode & 1) ?    0 : (phylip ? j+1 : j)  ;  // upper?
-    int end   = (mode & 2) ? nrow : (phylip ? j   : j+1);  // lower?
+  if (nrow > 0) {
+    #pragma omp parallel
+    {
+      int* dist = (int*) calloc_safe(nrow, sizeof(int));
 
-    #pragma omp parallel for schedule(dynamic, 16)
-    for (int i=start; i < end; i++) {
-      dist[i] = (i == j) ? 0
-        : (hashed ? distance_u64(hcall[j], hcall[i], ncol, maxdiff)
-                  : distance(call[j], call[i], ncol, maxdiff));
-    }
+      #pragma omp for ordered schedule(dynamic)
+      for (int j=0; j < nrow; j++) {
+        int start = (mode & 1) ?    0 : (phylip ? j+1 : j)  ;  // upper?
+        int end   = (mode & 2) ? nrow : (phylip ? j   : j+1);  // lower?
 
-    if (end > start) done_pairs += (size_t)(end - start);
-    if (!quiet && total_pairs > 0) {
-      fprintf(stderr, "\rCalculating distances: %.2f%%", done_pairs * 100.0 / total_pairs);
-    }
-
-    if (phylip) {
-      if (end > start) {
-        printf("%-10s", id[j]);
         for (int i=start; i < end; i++) {
-          printf(" %d", dist[i]);
+          dist[i] = (i == j) ? 0
+            : (hashed ? distance_u64(hcall[j], hcall[i], ncol, maxdiff)
+                      : distance(call[j], call[i], ncol, maxdiff));
         }
-      } else {
-        printf("%s", id[j]);
+
+        #pragma omp ordered
+        {
+          if (end > start) done_pairs += (size_t)(end - start);
+          if (!quiet && total_pairs > 0) {
+            fprintf(stderr, "\rCalculating distances: %.2f%%", done_pairs * 100.0 / total_pairs);
+          }
+
+          if (phylip) {
+            if (end > start) {
+              printf("%-10s", id[j]);
+              for (int i=start; i < end; i++) {
+                printf(" %d", dist[i]);
+              }
+            } else {
+              printf("%s", id[j]);
+            }
+          } else {
+            printf("%s", id[j]);
+            for (int i=start; i < end; i++) {
+              printf("%c%d", sep, dist[i]);
+            }
+          }
+          printf("\n");
+        }
       }
-    } else {
-      printf("%s", id[j]);
-      for (int i=start; i < end; i++) {
-        printf("%c%d", sep, dist[i]);
-      }
+
+      free(dist);
     }
-    printf("\n");
   }
   if (!quiet) fprintf(stderr, "\n");
 
@@ -393,7 +402,6 @@ int main(int argc, char* argv[])
   free(id);
   free(call);
   free(hcall);
-  free(dist);
   free(buf);
 
   if (!quiet) fprintf(stderr, "\nDone.\n");
