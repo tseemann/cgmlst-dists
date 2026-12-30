@@ -259,16 +259,24 @@ int main(int argc, char* argv[])
   printf("\n");
 
   // Print matrix
+  size_t total_pairs = 0;
+  if ((mode & 3) == 3) total_pairs = (size_t)nrow * (size_t)nrow;
+  else if (mode & 3)   total_pairs = (size_t)nrow * (size_t)(nrow + 1) / 2;
+  else                 total_pairs = (size_t)nrow;
+  size_t done_pairs = 0;
+
   for (int j=0; j < nrow; j++) {
-    if (!quiet) {
-      fprintf(stderr, "\rCalculating distances: %.2f%%", (j+1)*100.0/nrow);
-    }
     int start = (mode & 1) ?    0 : j   ;  // upper?
     int end   = (mode & 2) ? nrow : j+1 ;  // lower?
 
     #pragma omp parallel for schedule(static, 1)
     for (int i=start; i < end; i++) {
       dist[i] = (i == j) ? 0 : distance(call[j], call[i], ncol, maxdiff);
+    }
+
+    done_pairs += (size_t)(end - start);
+    if (!quiet && total_pairs > 0) {
+      fprintf(stderr, "\rCalculating distances: %.2f%%", done_pairs * 100.0 / total_pairs);
     }
 
     printf("%s", id[j]);
