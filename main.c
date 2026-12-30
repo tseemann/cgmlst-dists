@@ -177,11 +177,19 @@ int main(int argc, char* argv[])
 
   int row = -1;
   int ncol = 0;
+  int lineno = 0;
    
   while (fgets(buf, MAX_LINE, in))
   {
+    lineno++;
+
+    // skip blank or whitespace-only lines
+    const char* p = buf;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p == '\0') continue;
+
     // cleanup non-numerics in NON-HEADER lines
-    if (row >=0) cleanup_line(buf);
+    if (row >= 0) cleanup_line(buf);
 
     // scan for tab separated values
     char* save;
@@ -193,14 +201,22 @@ int main(int argc, char* argv[])
 #endif
       if (row >= 0) {
         if (col < 0) {
+          if (row >= MAX_ASM) {
+            fprintf(stderr, "\nERROR: too many rows, can only handle %d\n", MAX_ASM);
+            exit(EXIT_FAILURE);
+          }
           if (strlen(s)==0) {
-            fprintf(stderr, "row %d has an empty ID in first column\n", row+1);
+            fprintf(stderr, "\nERROR: line %d has an empty ID in first column\n", lineno);
             exit(EXIT_FAILURE);
           }
           id[row] = strdup(s);
           call[row] = (int*) calloc_safe(ncol, sizeof(int));
         }
         else {
+          if (col >= ncol) {
+            fprintf(stderr, "\nERROR: line %d had too many cols, expected %d\n", lineno, ncol+1);
+            exit(EXIT_FAILURE);
+          }
           // INF-xxxx are returned as -ve numbers
           call[row][col] = abs( atoi(s) );
         }
@@ -215,17 +231,13 @@ int main(int argc, char* argv[])
     //if (!quiet) fprintf(stderr, "row %d has %d cols\n", row, col) ;
     if (!quiet) fprintf(stderr, "\rLoaded row %d", row);
     if (row==0) ncol = col;
-    if (row >= MAX_ASM) {
-      fprintf(stderr, "Too many rows, can only handle %d\n", MAX_ASM);
-      exit(EXIT_FAILURE);
-    }
     
     if (col != ncol) {
-      fprintf(stderr, "\nERROR: row %d had %d cols, expected %d\n", row+1, col+1, ncol);
-      exit(-1);
+      fprintf(stderr, "\nERROR: line %d had %d cols, expected %d\n", lineno, col+1, ncol+1);
+      exit(EXIT_FAILURE);
     }
   }
-  int nrow = row;
+  int nrow = row > 0 ? row : 0;
   fclose(in);
   
   // what we collected
