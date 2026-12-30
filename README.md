@@ -27,7 +27,7 @@ S6      2       INF-8   3       PLOT3   PLOT5   3
 
 This is cgmlst-dists 0.4.0
 Loaded 6 samples x 6 allele calls
-Calulating distances... 100.00%
+Calculating distances... 100.00%
 Done.
 
 % cat distances.tab
@@ -41,7 +41,7 @@ S5      1       3       1       1       0
 S6      3       4       2       2       2
 ```
 
-Any allelle calls that are not positive integers are converted to zero.
+Any allele calls that are not positive integers are converted to zero.
 The distance is the 
 [hamming distance](https://en.wikipedia.org/wiki/Hamming_distance)
 but with zeroes excluded.
@@ -49,7 +49,7 @@ but with zeroes excluded.
 It works by replacing any alphabet characters,
 and the strings `PLOT5` and `PLOT3` with spaces.
 It then converts the remaining tab separated
-values to integers and ignoring negative signs.
+values to integers, ignoring negative signs.
 Anything weird is set to zero.
 
 ## Installation
@@ -87,7 +87,7 @@ Prints the name and version separated by a space in standard Unix fashion.
 cgmlst-dists 0.4.0
 ```
 
-### `cgmlst-dists -j CPUS)
+### `cgmlst-dists -j CPUS` (threads)
 
 Use multiple threads to compute the distance matrix.
 This gives a linear speed-up in the number of threads.
@@ -107,7 +107,7 @@ This means we only calculate half the matrix and mirror it.
 You can choose to output the lower triangle, upper triangle, or both:
 * `-m 1` lower triangle only
 * `-m 2` upper triangle only
-* `-m 3` both triangle / full matrix (default)
+* `-m 3` both triangles / full matrix (default)
 
 ### `cgmlst-dists -x N` (short-circuit divergent pairs)
 
@@ -118,13 +118,13 @@ the distance as `-x`.
 
 ## Issues
 
-Report bugs and give suggesions on the
+Report bugs and give suggestions on the
 [Issues page](https://github.com/tseemann/cgmlst-dists/issues)
 
 ## Related software
 
 * [Distle](https://github.com/KHajji/distle)
-* [NiST](https://github.com/BioinformaticsPlatformWIV-ISP/MiST)
+* [MiST](https://github.com/BioinformaticsPlatformWIV-ISP/MiST)
 * [chewBBACA](https://github.com/B-UMMI/chewBBACA)
 * [snp-dists](https://github.com/tseemann/snp-dists)
 
@@ -134,4 +134,4 @@ Report bugs and give suggesions on the
 
 ## Authors
 
-* [Torsten Seemann](https://tsee,amm.github.io)
+* [Torsten Seemann](https://tseemann.github.io)

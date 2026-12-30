@@ -102,8 +102,8 @@ void cleanup_line(char* str)
   // skip over first column (ID)
   while (*s != 0 && *s != '\t') s++;
 
-  // CHewbacca codes
-  // LINF NIPH INF-nnn PLOT3 PLOT5 ASM
+  // chewBBACA codes
+  // LNF NIPH INF-nnn PLOT3 PLOT5 ASM
   // these two are special as they end in numbers
   // and don't want to confuse with INF-xxx
   str_replace(s, "PLOT3", "    0");
