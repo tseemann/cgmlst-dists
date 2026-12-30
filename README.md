@@ -7,12 +7,12 @@
 
 # cgmlst-dists
 
+<img src="cgmlst-dists-logo.jpg" width="256" align="right" />
+
 Calculate distance matrix from 
 cgMLST allele call tables of ChewBBACA
 
 ## Quick Start
-
-<img src="cgmlst-dists-logo.jpg" width="256" align="right" />
 
 ```
 % cat test/boring.tab
