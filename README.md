@@ -12,6 +12,7 @@ cgMLST allele call tables of ChewBBACA
 
 ## Quick Start
 
+<img src="cgmlst-dists-logo.jpg" width="192" align="right" />
 ```
 % cat test/boring.tab
 
