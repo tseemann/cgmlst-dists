@@ -32,6 +32,7 @@ void show_help(int retcode)
       "  -q\tQuiet mode; do not print progress information\n"
       "  -j N\tUse this many CPU threads [1]\n"
       "  -c\tUse comma instead of tab in output\n"
+      "  -p\tOutput PHYLIP distance matrix\n"
       "  -m N\tOutput: 1=lower-tri 2=upper-tri 3=full [3]\n"
       "  -x N\tStop calculating beyond this distance [999]\n"
 //      "  -t N\tNumber of threads to use [1]\n"
@@ -127,13 +128,14 @@ void cleanup_line(char* str)
 int main(int argc, char* argv[])
 {
   // parse command line parameters
-  int opt, quiet = 0, csv = 0, threads = 1, mode = 3, maxdiff = 999;
+  int opt, quiet = 0, csv = 0, phylip = 0, threads = 1, mode = 3, maxdiff = 999;
   int cpus = 1;
-  while ((opt = getopt(argc, argv, "hqcvm:t:x:j:")) != -1) {
+  while ((opt = getopt(argc, argv, "hqcpvm:t:x:j:")) != -1) {
     switch (opt) {
       case 'h': show_help(EXIT_SUCCESS); break;
       case 'q': quiet = 1; break;
       case 'c': csv = 1; break;
+      case 'p': phylip = 1; break;
       case 't': threads = atoi(optarg); break;
       case 'm': mode = atoi(optarg); break;
       case 'x': maxdiff = atoi(optarg); break;
@@ -253,36 +255,57 @@ int main(int argc, char* argv[])
  
   // Print header row
   char sep = csv ? ',' : '\t';
-  for (int j=0; j < nrow; j++) {
-    if (j==0) printf(EXENAME);
-    printf("%c%s", sep, id[j]);
+  if (phylip) {
+    printf("    %d\n", nrow);
+  } else {
+    for (int j=0; j < nrow; j++) {
+      if (j==0) printf(EXENAME);
+      printf("%c%s", sep, id[j]);
+    }
+    printf("\n");
   }
-  printf("\n");
 
   // Print matrix
   size_t total_pairs = 0;
-  if ((mode & 3) == 3) total_pairs = (size_t)nrow * (size_t)nrow;
-  else if (mode & 3)   total_pairs = (size_t)nrow * (size_t)(nrow + 1) / 2;
-  else                 total_pairs = (size_t)nrow;
+  if ((mode & 3) == 3) {
+    total_pairs = (size_t)nrow * (size_t)nrow;
+  } else if (mode & 3) {
+    total_pairs = phylip
+      ? (nrow > 0 ? (size_t)nrow * (size_t)(nrow - 1) / 2 : 0)
+      : (size_t)nrow * (size_t)(nrow + 1) / 2;
+  } else {
+    total_pairs = phylip ? 0 : (size_t)nrow;
+  }
   size_t done_pairs = 0;
 
   for (int j=0; j < nrow; j++) {
-    int start = (mode & 1) ?    0 : j   ;  // upper?
-    int end   = (mode & 2) ? nrow : j+1 ;  // lower?
+    int start = (mode & 1) ?    0 : (phylip ? j+1 : j)  ;  // upper?
+    int end   = (mode & 2) ? nrow : (phylip ? j   : j+1);  // lower?
 
     #pragma omp parallel for schedule(static, 1)
     for (int i=start; i < end; i++) {
       dist[i] = (i == j) ? 0 : distance(call[j], call[i], ncol, maxdiff);
     }
 
-    done_pairs += (size_t)(end - start);
+    if (end > start) done_pairs += (size_t)(end - start);
     if (!quiet && total_pairs > 0) {
       fprintf(stderr, "\rCalculating distances: %.2f%%", done_pairs * 100.0 / total_pairs);
     }
 
-    printf("%s", id[j]);
-    for (int i=start; i < end; i++) {
-      printf("%c%d", sep, dist[i]);
+    if (phylip) {
+      if (end > start) {
+        printf("%-10s", id[j]);
+        for (int i=start; i < end; i++) {
+          printf(" %d", dist[i]);
+        }
+      } else {
+        printf("%s", id[j]);
+      }
+    } else {
+      printf("%s", id[j]);
+      for (int i=start; i < end; i++) {
+        printf("%c%d", sep, dist[i]);
+      }
     }
     printf("\n");
   }

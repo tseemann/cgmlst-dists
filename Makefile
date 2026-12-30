@@ -27,6 +27,8 @@ check: $(EXE)
 	./$(EXE) /dev/null || true
 	./$(EXE) -q $(TESTDIR)/chewie.tab
 	./$(EXE) -c $(TESTDIR)/boring.tab
+	./$(EXE) -p $(TESTDIR)/boring.tab
+	./$(EXE) -p -m 1 $(TESTDIR)/boring.tab
 	./$(EXE) -m 1 $(TESTDIR)/100.tab > /dev/null
 	
 	

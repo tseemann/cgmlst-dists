@@ -75,6 +75,7 @@ OPTIONS
   -q	Quiet mode; do not print progress information
   -j N	Use this many CPU threads [1]
   -c	Use comma instead of tab in output
+  -p	Output PHYLIP distance matrix
   -m N	Output: 1=lower-tri 2=upper-tri 3=full [3]
   -x N	Stop calculating beyond this distance [999]
 URL
@@ -101,6 +102,12 @@ Don't print informational messages, only errors.
 ### `cgmlst-dists -c` (CSV mode)
 
 Use a comma instead of a tab in the output table.
+
+### `cgmlst-dists -p` (PHYLIP mode)
+
+Output a relaxed PHYLIP distance matrix (compatible with `neighbor`,
+`fastme`, `rapidnj`, etc.). Can be combined with `-m 1` (lower triangle)
+or `-m 2` (upper triangle), omitting the diagonal as required by PHYLIP.
 
 ### `cgmlst-dists -m N` (output matrix format)
 
